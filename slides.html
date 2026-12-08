@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 工具辅助科研实践的经验</title>
+<style>
+  :root {
+    --bg: #f6f4ef;
+    --paper: #ffffff;
+    --ink: #1f2328;
+    --ink-2: #3d4248;
+    --muted: #767a80;
+    --line: #e6e1d6;
+    --accent: #2f5d50;
+    --accent-2: #4f8a78;
+    --accent-soft: #e3eee8;
+    --warn: #a4462f;
+    --warn-soft: #f7e6df;
+    --term: #1e2a26;
+    --term-bar: #16201d;
+
+    /* 字体分工：标题和数字用手札体，正文圆体，金句翩翩体，代码等宽 */
+    --serif: "Hannotate SC", "HanziPen SC", "Kaiti SC", "STKaiti", "KaiTi", serif;
+    --sans: "Yuanti SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --kai: "HanziPen SC", "Kaiti SC", "STKaiti", "KaiTi", serif;
+    --num: "Hannotate SC", "Chalkboard SE", "Georgia", serif;
+    --mono: "Menlo", "Consolas", "PingFang SC", monospace;
+    --shadow: 0 1px 2px rgba(31,35,40,.05), 0 10px 28px rgba(47,93,80,.09);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #1b1d20; overflow: hidden; font-family: var(--sans); color: var(--ink); }
+
+  #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #deck { width: 1280px; height: 720px; position: relative; transform-origin: center center; flex: none; }
+
+  .slide {
+    position: absolute; inset: 0; padding: 40px 72px 52px; display: none; flex-direction: column; overflow: hidden;
+    background: var(--bg) url("assets/bg.jpg") center / cover no-repeat;
+  }
+  .slide.active { display: flex; }
+  .slide.cover, .slide.hero {
+    background:
+      linear-gradient(90deg, var(--bg) 0 24%, rgba(246,244,239,0) 50%),
+      var(--bg) url("assets/cover.jpg") 300px center / auto 100% no-repeat;
+  }
+
+  /* ---------- 页眉 ---------- */
+  .head {
+    position: relative; flex: none; display: flex; align-items: flex-end; justify-content: space-between;
+    gap: 24px; padding-bottom: 16px; min-height: 120px;
+  }
+  .head::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px;
+    background: linear-gradient(90deg, var(--accent) 0 140px, rgba(47,93,80,.18) 140px);
+  }
+  .tag {
+    display: inline-block; background: var(--accent); color: #fff; font-family: var(--sans);
+    font-size: 15px; font-weight: 600; letter-spacing: 2px; padding: 5px 14px; border-radius: 999px; margin-bottom: 14px;
+  }
+  .head h2 { font-family: var(--serif); font-size: 48px; font-weight: 700; line-height: 1.2; letter-spacing: 1px; -webkit-text-stroke: .8px currentColor; }
+  .icon { flex: none; width: 112px; height: 112px; margin-bottom: -4px; mix-blend-mode: multiply; pointer-events: none; }
+  .main { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; padding-top: 14px; }
+
+  /* ---------- 通用排版 ---------- */
+  p, li { font-size: 20px; line-height: 1.6; color: var(--ink-2); }
+  b { color: var(--accent); font-weight: 700; }
+  .muted { color: var(--muted); }
+  .eyebrow { font-family: var(--sans); font-size: 14px; font-weight: 700; letter-spacing: 3px; color: var(--accent-2); margin-bottom: 4px; }
+  .h3 { font-family: var(--serif); font-size: 28px; font-weight: 700; color: var(--ink); line-height: 1.25; margin-bottom: 10px; }
+  .lead { font-family: var(--kai); font-size: 24px; color: var(--ink-2); line-height: 1.5; margin-bottom: 14px; }
+  .note { font-family: var(--kai); font-size: 16px; color: var(--muted); }
+  .cols { display: grid; gap: 40px; align-items: start; }
+  .c2 { grid-template-columns: 1fr 1fr; }
+  .c3 { grid-template-columns: repeat(3, 1fr); gap: 26px; }
+  .stretch { align-items: stretch; }
+
+  .panel { background: var(--paper); border-radius: 18px; box-shadow: var(--shadow); padding: 24px 28px; }
+  .panel.soft { background: var(--accent-soft); box-shadow: none; }
+  .panel.warm { background: var(--warn-soft); box-shadow: none; }
+  .panel .eyebrow { margin-bottom: 10px; }
+  .panel.warm .eyebrow { color: var(--warn); }
+
+  /* 圆点列表 */
+  .dots { list-style: none; }
+  .dots li { position: relative; padding-left: 22px; font-size: 19px; line-height: 1.55; }
+  .dots li + li { margin-top: 8px; }
+  .dots li::before { content: ""; position: absolute; left: 2px; top: 11px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-2); }
+  .panel.warm .dots li::before { background: var(--warn); }
+
+  /* 终端风格的 Prompt */
+  .term { background: var(--term); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); }
+  .term-bar { display: flex; align-items: center; gap: 7px; padding: 9px 14px; background: var(--term-bar); }
+  .term-bar i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; }
+  .term-bar i:nth-child(2) { background: #febc2e; }
+  .term-bar i:nth-child(3) { background: #28c840; }
+  .term-bar span { margin-left: 8px; font-family: var(--mono); font-size: 13px; color: #8fa39c; letter-spacing: 1px; }
+  .term-body { position: relative; padding: 13px 20px 15px 40px; color: #e9f0ec; font-size: 18px; line-height: 1.65; }
+  .term-body::before { content: "›"; position: absolute; left: 19px; top: 10px; color: #7fd1a8; font-family: var(--mono); font-size: 22px; font-weight: 700; }
+
+  /* 坑 / 小技巧 */
+  .pit, .tipbox { display: flex; gap: 14px; align-items: flex-start; border-radius: 14px; padding: 15px 18px; }
+  .pit { background: var(--warn-soft); }
+  .tipbox { background: var(--accent-soft); }
+  .pit .ic { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--warn); color: #fff; font-family: var(--num); font-weight: 700; font-size: 18px; display: flex; align-items: center; justify-content: center; margin-top: 1px; }
+  .tipbox .ic { flex: none; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: 2px; padding: 4px 10px; border-radius: 999px; margin-top: 3px; }
+  .pit .tx, .tipbox .tx { font-size: 19px; line-height: 1.55; color: var(--ink-2); }
+  .pit .tx em { font-style: normal; font-weight: 700; color: var(--warn); margin-right: 6px; }
+
+  /* 金句 */
+  .quote { position: relative; text-align: center; font-family: var(--kai); font-size: 32px; color: var(--accent); padding: 8px 70px; }
+  .quote::before, .quote::after { position: absolute; font-family: var(--num); font-size: 84px; line-height: 1; color: rgba(47,93,80,.25); }
+  .quote::before { content: "“"; left: 10px; top: -10px; }
+  .quote::after { content: "”"; right: 10px; bottom: -40px; }
+
+  /* 横向步骤条 */
+  .stepper { display: flex; }
+  .st { flex: 1; position: relative; text-align: center; padding: 0 6px; }
+  .st::before { content: ""; position: absolute; top: 26px; left: -50%; width: 100%; height: 2px; background: rgba(47,93,80,.28); }
+  .st:first-child::before { display: none; }
+  .st .dot {
+    position: relative; z-index: 1; width: 54px; height: 54px; border-radius: 50%; margin: 0 auto 12px;
+    background: var(--paper); border: 2px solid var(--accent); color: var(--accent); box-shadow: var(--shadow);
+    font-family: var(--num); font-size: 24px; display: flex; align-items: center; justify-content: center;
+  }
+  .st.hl .dot { background: var(--accent); color: #fff; }
+  .st.bad .dot { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+  .st .lb { font-size: 20px; font-weight: 700; color: var(--ink); line-height: 1.35; }
+  .st .sb { font-size: 15px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+  .who { display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 700; letter-spacing: 1px; padding: 2px 12px; border-radius: 999px; }
+  .who.h { background: var(--accent); color: #fff; }
+  .who.a { background: #e7e4dc; color: var(--ink-2); }
+
+  /* 竖向步骤 */
+  .vstep .it { position: relative; display: flex; gap: 16px; padding-bottom: 14px; }
+  .vstep .it::before { content: ""; position: absolute; left: 18px; top: 40px; bottom: 2px; width: 2px; background: rgba(47,93,80,.25); }
+  .vstep .it:last-child { padding-bottom: 0; }
+  .vstep .it:last-child::before { display: none; }
+  .vstep .d {
+    flex: none; width: 38px; height: 38px; border-radius: 50%; background: var(--paper); border: 2px solid var(--accent);
+    color: var(--accent); font-family: var(--num); font-size: 18px; display: flex; align-items: center; justify-content: center;
+  }
+  .vstep .it.hl .d { background: var(--accent); color: #fff; }
+  .vstep .t { font-size: 20px; font-weight: 700; color: var(--ink); line-height: 1.3; padding-top: 6px; }
+  .vstep .s { font-size: 15px; color: var(--muted); margin-top: 2px; }
+
+  /* 编号列表 */
+  .nlist .ni { display: flex; gap: 20px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .nlist .ni:first-child { padding-top: 0; }
+  .nlist .ni:last-child { border-bottom: none; padding-bottom: 0; }
+  .nlist .n { flex: none; width: 52px; font-family: var(--num); font-size: 38px; line-height: 1; color: var(--accent-2); }
+  .nlist .t { font-family: var(--serif); font-size: 23px; font-weight: 700; color: var(--ink); margin-bottom: 2px; }
+  .nlist .t code { font-family: var(--mono); font-size: 17px; font-weight: 400; color: var(--accent); margin-left: 6px; }
+  .nlist p { font-size: 18px; line-height: 1.5; }
+  .panel.warm .nlist .n { color: var(--warn); }
+  .panel.warm .nlist .ni { border-color: rgba(164,70,47,.15); }
+
+  /* 三栏要点卡 */
+  .kc { display: flex; flex-direction: column; background: var(--paper); border-radius: 18px; box-shadow: var(--shadow); padding: 24px 26px; border-top: 5px solid var(--accent); }
+  .kc .n { font-family: var(--num); font-size: 40px; line-height: 1; color: var(--accent-2); }
+  .kc .t { font-family: var(--serif); font-size: 27px; font-weight: 700; margin: 8px 0 10px; }
+  .kc p { font-size: 18px; line-height: 1.6; }
+  .kc .out { margin-top: auto; padding-top: 14px; border-top: 1px dashed var(--line); font-size: 15px; font-weight: 700; color: var(--accent); letter-spacing: 1px; }
+  .kc .sp { flex: 1; min-height: 14px; }
+
+  /* 小要点（2×2） */
+  .mini { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 40px; }
+  .mi { display: flex; gap: 16px; }
+  .mi .n { flex: none; width: 44px; font-family: var(--num); font-size: 34px; line-height: 1; color: var(--accent-2); }
+  .mi .t { font-family: var(--serif); font-size: 22px; font-weight: 700; color: var(--ink); margin-bottom: 2px; }
+  .mi p { font-size: 17px; line-height: 1.5; }
+
+  /* 脉络图 */
+  .map { display: flex; align-items: center; justify-content: center; gap: 18px; }
+  .map .node { background: var(--paper); box-shadow: var(--shadow); border-radius: 14px; padding: 16px 24px; font-size: 19px; font-weight: 700; }
+  .map .node.hl { background: var(--accent); color: #fff; }
+  .map .node.soft { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
+  .map .arr { color: var(--muted); font-size: 24px; }
+  .map .col { display: flex; flex-direction: column; gap: 8px; }
+  .map .col span { background: var(--paper); box-shadow: var(--shadow); border-radius: 9px; padding: 6px 16px; font-size: 16px; font-weight: 600; }
+
+  /* 问题卡（2×2） */
+  .qg { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .qc { display: flex; gap: 18px; background: var(--paper); border-radius: 18px; box-shadow: var(--shadow); padding: 20px 24px; }
+  .qc .qm { flex: none; font-family: var(--num); font-size: 30px; line-height: 1.1; color: var(--accent-2); width: 44px; }
+  .qc .t { font-family: var(--serif); font-size: 24px; font-weight: 700; color: var(--ink); margin-bottom: 4px; }
+  .qc p { font-size: 17px; line-height: 1.5; }
+
+  /* 问法条 */
+  .qs { display: flex; flex-direction: column; gap: 10px; }
+  .qs div { display: flex; align-items: center; gap: 14px; background: var(--paper); border-radius: 12px; padding: 11px 16px; box-shadow: var(--shadow); font-size: 19px; font-weight: 600; }
+  .qs span { font-family: var(--num); font-size: 24px; color: var(--accent-2); width: 22px; }
+
+  /* ---------- 封面 ---------- */
+  .cover { justify-content: center; padding-left: 96px; }
+  .cover .bar { width: 96px; height: 6px; background: var(--accent); border-radius: 3px; margin-bottom: 32px; }
+  .cover h1 { font-family: var(--serif); font-size: 54px; font-weight: 700; line-height: 1.3; margin-bottom: 20px; letter-spacing: 1px; -webkit-text-stroke: .8px currentColor; }
+  .cover .sub { font-family: var(--kai); font-size: 30px; color: var(--ink-2); margin-bottom: 56px; }
+
+  /* 第 2 页：两张配图卡 */
+  .pair2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .pc { background: var(--paper); border-radius: 18px; box-shadow: var(--shadow); padding: 12px 24px 18px; display: flex; flex-direction: column; align-items: center; }
+  .pc.hi { background: var(--accent-soft); box-shadow: none; }
+  .pc img { height: 196px; width: auto; mix-blend-mode: multiply; }
+  .pc .ct { font-family: var(--serif); font-size: 26px; font-weight: 700; color: var(--ink); margin: 2px 0 10px; }
+  .pc.hi .ct { color: var(--accent); }
+  .rows { width: 100%; }
+  .rw { display: flex; gap: 14px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 18px; line-height: 1.45; }
+  .pc.hi .rw { border-top-color: rgba(47,93,80,.15); }
+  .rw:first-child { border-top: none; }
+  .rw b { flex: none; width: 44px; color: var(--accent); font-family: var(--serif); font-size: 18px; font-weight: 700; }
+  .rw span { color: var(--ink-2); }
+
+  /* 第 3 页：路线 */
+  .road { display: flex; gap: 16px; }
+  .road .stop { flex: 1; background: var(--paper); border-radius: 18px; padding: 18px 18px 20px; box-shadow: var(--shadow); border-top: 5px solid var(--accent); }
+  .road img { width: 100%; aspect-ratio: 1; object-fit: cover; mix-blend-mode: multiply; margin-bottom: 4px; }
+  .road .num { font-family: var(--num); font-size: 40px; color: var(--accent-2); line-height: 1; }
+  .road .name { font-family: var(--serif); font-size: 26px; font-weight: 700; margin: 6px 0 6px; }
+  .road .desc { font-size: 16px; color: var(--muted); line-height: 1.5; }
+
+  /* 窗口和文件 */
+  .win { background: var(--paper); border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; }
+  .win-bar { display: flex; align-items: center; gap: 7px; padding: 9px 14px; background: #efece5; }
+  .win-bar i { width: 10px; height: 10px; border-radius: 50%; background: #d8d3c8; }
+  .win-bar span { margin-left: 8px; font-family: var(--mono); font-size: 13px; color: var(--muted); }
+  .win pre { font-family: var(--mono); font-size: 16px; line-height: 1.75; padding: 12px 20px; color: var(--ink); }
+  .win pre .c { color: var(--muted); }
+  .win pre .hl { color: var(--accent); font-weight: 700; }
+  .doc ul { list-style: none; padding: 12px 20px 14px; }
+  .doc li { font-size: 17px; line-height: 1.5; padding: 4px 0 4px 22px; position: relative; color: var(--ink-2); }
+  .doc li::before { content: "–"; position: absolute; left: 4px; color: var(--accent-2); font-weight: 700; }
+
+  /* git diff 示例 */
+  .diffpre { font-family: var(--mono); font-size: 15px; line-height: 1.6; padding: 10px 0; }
+  .diffpre span { display: block; padding: 0 18px; white-space: pre; }
+  .dh { color: var(--ink); font-weight: 700; }
+  .dm { color: var(--muted); }
+  .dhunk { color: #41608f; background: #edf2fa; }
+  .dctx { color: var(--ink-2); }
+  .ddel { background: #fbe4dd; color: #8a2e1c; }
+  .dadd { background: #dcefe3; color: #1f5a3a; }
+
+  /* 数据图表 */
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+  .chart { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px 6px; }
+  .chart .ctitle { font-size: 15px; font-weight: 700; color: var(--ink); }
+  .chart .cnote { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .pielegend { list-style: none; font-size: 13px; color: var(--ink-2); line-height: 1.7; white-space: nowrap; }
+  .pielegend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+  .pierow { display: flex; align-items: center; gap: 10px; }
+
+  /* 第 6 页之后的工具名 */
+  .toolist .tl { font-size: 18px; line-height: 1.5; margin-top: 6px; }
+  .toolist .tl b { font-family: var(--serif); font-size: 19px; font-weight: 700; color: var(--accent); margin-right: 6px; }
+
+  /* 对表（已删除） 循环箭头 */
+  .loop { position: relative; height: 48px; margin-top: 6px; }
+  .loop .ln { position: absolute; left: 37.5%; right: 12.5%; top: 0; height: 26px; border: 2px dashed var(--warn); border-top: none; border-radius: 0 0 16px 16px; }
+  .loop .ln::before { content: ""; position: absolute; left: -8px; top: -10px; border: 7px solid transparent; border-bottom: 10px solid var(--warn); border-top: none; }
+  .loop .lt { position: absolute; left: 62.5%; top: 14px; transform: translateX(-50%); background: var(--bg); padding: 0 12px; font-family: var(--kai); font-size: 19px; color: var(--warn); white-space: nowrap; }
+
+  /* 校对清单 */
+  .check .ci { display: flex; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .check .ci:first-child { padding-top: 0; }
+  .check .ci:last-child { border-bottom: none; padding-bottom: 0; }
+  .check .bx { flex: none; width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-top: 2px; }
+  .check .t { font-family: var(--serif); font-size: 22px; font-weight: 700; color: var(--ink); }
+  .check p { font-size: 17px; line-height: 1.5; }
+
+  /* 四象限 */
+  .quad { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  .quad .q { display: flex; gap: 20px; align-items: flex-start; border-radius: 18px; padding: 20px 26px; background: var(--paper); box-shadow: var(--shadow); }
+  .quad .q.r { background: var(--warn-soft); box-shadow: none; }
+  .quad .q.g { background: var(--accent-soft); box-shadow: none; }
+  .quad .g1 { flex: none; width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 700; background: var(--accent); color: #fff; font-family: var(--num); }
+  .quad .q.r .g1 { background: var(--warn); }
+  .quad .qt { font-family: var(--serif); font-size: 27px; font-weight: 700; margin-bottom: 6px; }
+  .quad .q.r .qt { color: var(--warn); }
+  .quad .q.g .qt { color: var(--accent); }
+  .quad p { font-size: 18px; }
+
+  /* 总结 */
+  .slide.hero .head, .slide.hero .main { max-width: 600px; }
+
+  /* ---------- 页码和进度 ---------- */
+  .foot { position: absolute; right: 72px; bottom: 18px; font-family: var(--num); font-size: 18px; letter-spacing: 1px; color: var(--accent); }
+  .foot .of { color: var(--muted); font-size: 15px; }
+  .slide.hero .foot, .slide.hero .foot .of { color: #e8efe9; }
+  #progress { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--accent); transition: width .2s; }
+  #hint { position: fixed; right: 16px; top: 12px; color: #8b949e; font-size: 12px; opacity: .7; transition: opacity .6s; pointer-events: none; }
+  #hint.gone { opacity: 0; }
+
+  @media print {
+    @page { size: 1280px 720px; margin: 0; }
+    html, body { overflow: visible; height: auto; background: none; }
+    #stage { position: static; display: block; }
+    #deck { transform: none !important; width: 1280px; height: auto; }
+    .slide { display: flex !important; position: relative; width: 1280px; height: 720px; page-break-after: always; break-after: page; }
+    #progress, #hint { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+<div id="deck">
+
+<!-- 1 封面 -->
+<section class="slide cover">
+  <div class="bar"></div>
+  <h1>AI 工具辅助科研<br>实践的经验</h1>
+  <div class="sub">从读文献、做实验到写论文</div>
+</section>
+
+<!-- 2 Codex 是什么 -->
+<section class="slide">
+  <div class="tag">开场</div>
+  <h2>Codex 是什么</h2>
+  <div class="pair2">
+    <div class="pc">
+      <img src="assets/chat.jpg" alt="">
+      <div class="ct">聊天机器人</div>
+      <div class="rows">
+        <div class="rw"><b>材料</b><span>你复制粘贴给它</span></div>
+        <div class="rw"><b>动手</b><span>只给建议</span></div>
+        <div class="rw"><b>背景</b><span>每次重新交代</span></div>
+        <div class="rw"><b>工具</b><span>只能对话，不能查文献、改文件</span></div>
+      </div>
+    </div>
+    <div class="pc hi">
+      <img src="assets/codex.jpg" alt="">
+      <div class="ct">Codex 智能体</div>
+      <div class="rows">
+        <div class="rw"><b>材料</b><span>直接读你文件夹里的论文和代码</span></div>
+        <div class="rw"><b>动手</b><span>能改代码、跑命令、看结果</span></div>
+        <div class="rw"><b>背景</b><span>项目说明和流程留在工作区里</span></div>
+        <div class="rw"><b>工具</b><span>能调用飞书、Notion 等工具</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 3 提纲 -->
+<section class="slide">
+  <div class="tag">提纲</div>
+  <h2>分享提纲</h2>
+  <div class="road">
+    <div class="stop"><img src="assets/prep.jpg" alt=""><div class="num">01</div><div class="name">准备</div><div class="desc">工作区、项目说明、Skills</div></div>
+    <div class="stop"><img src="assets/read.jpg" alt=""><div class="num">02</div><div class="name">读和想</div><div class="desc">筛选阅读、领域调研、想法评估</div></div>
+    <div class="stop"><img src="assets/exp.jpg" alt=""><div class="num">03</div><div class="name">做实验</div><div class="desc">读代码、写代码、对齐设定、分析结果</div></div>
+    <div class="stop"><img src="assets/write.jpg" alt=""><div class="num">04</div><div class="name">写论文</div><div class="desc">框架、方法图、写作、展示与校对</div></div>
+    <div class="stop"><img src="assets/bound.jpg" alt=""><div class="num">05</div><div class="name">边界</div><div class="desc">不能信、不该交、要遵守</div></div>
+  </div>
+</section>
+
+<!-- 4 准备 -->
+<section class="slide">
+  <div class="tag">01 · 准备</div>
+  <h2>使用前的准备：工作区与 Skills</h2>
+  <div class="cols c2" style="grid-template-columns: 1fr 1.05fr">
+    <div>
+      <div class="win">
+        <div class="win-bar"><i></i><i></i><i></i><span>my-project/</span></div>
+<pre><span class="hl">papers/</span>     <span class="c"># 论文和阅读笔记</span>
+<span class="hl">code/</span>       <span class="c"># 实验代码</span>
+<span class="hl">docs/</span>       <span class="c"># 想法、实验记录</span>
+<span class="hl">AGENTS.md</span>   <span class="c"># 项目说明</span></pre>
+      </div>
+      <div style="height:16px"></div>
+      <div class="win doc">
+        <div class="win-bar"><i></i><i></i><i></i><span>AGENTS.md 写什么</span></div>
+        <ul>
+          <li>项目目标和研究背景</li>
+          <li>目录结构、运行和测试命令</li>
+          <li>代码规范和实验约定</li>
+          <li>哪些文件和数据不能动</li>
+        </ul>
+      </div>
+    </div>
+    <div class="nlist">
+      <div class="ni"><div class="n">01</div><div><div class="t">工作区</div><p>按课题组织文件。AI 能看到什么，决定了它答得多好。</p></div></div>
+      <div class="ni"><div class="n">02</div><div><div class="t">项目说明<code>AGENTS.md</code></div><p>像写给新同学的交接文档。写一次，每次对话都会读。</p></div></div>
+      <div class="ni"><div class="n">03</div><div><div class="t">Skills</div><p>把反复做的流程写成说明书，一次写好，反复调用。也可以用社区现成的。</p></div></div>
+      <div class="ni"><div class="n">04</div><div><div class="t">Git 与审批</div><p>改动前先提交，随时能回退。执行命令前，看清它要做什么。</p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 5 文献筛选与阅读 -->
+<section class="slide">
+  <div class="tag">02 · 读和想</div>
+  <h2>文献筛选与高效阅读</h2>
+  <div class="cols c3 stretch">
+    <div class="kc"><div class="n">01</div><div class="t">先筛选</div><p>把检索结果或论文列表交给它，按你的研究问题判断相关度，分成精读、略读和跳过。</p><div class="sp"></div><div class="out">产出：精读清单</div></div>
+    <div class="kc"><div class="n">02</div><div class="t">带着问题读</div><p>不只让它"总结这篇"。追问：解决什么问题？关键假设是什么？和已有方法差在哪？</p><div class="sp"></div><div class="out">产出：问题笔记</div></div>
+    <div class="kc"><div class="n">03</div><div class="t">横向对比</div><p>几篇放在一起，整理成对比表：问题、方法、数据、指标、结论。</p><div class="sp"></div><div class="out">产出：对比表</div></div>
+  </div>
+  <div style="height:26px"></div>
+  <div class="tipbox"><span class="ic">TIPS</span><div class="tx">PDF 先用 MinerU、Marker 等工具转成 Markdown，公式和表格不容易读错。让它给每个结论标出原文位置，方便核对。</div></div>
+</section>
+
+<!-- 6 领域调研 -->
+<section class="slide">
+  <div class="tag">02 · 读和想</div>
+  <h2>领域调研：从方向到脉络</h2>
+  <div class="map">
+    <div class="node hl">一个大方向</div><div class="arr">→</div>
+    <div class="col"><span>子方向 A</span><span>子方向 B</span><span>子方向 C</span></div><div class="arr">→</div>
+    <div class="node">代表工作</div><div class="arr">→</div>
+    <div class="node soft">脉络图</div>
+  </div>
+  <div style="height:36px"></div>
+  <div class="mini">
+    <div class="mi"><div class="n">01</div><div><div class="t">先广后深</div><p>先划出子方向和代表工作，再挑重点往下挖。</p></div></div>
+    <div class="mi"><div class="n">02</div><div><div class="t">理清关系</div><p>谁继承谁，谁和谁对比，各自解决了什么，按时间线排好。</p></div></div>
+    <div class="mi"><div class="n">03</div><div><div class="t">补漏核实</div><p>它找的不全。顺着引用链补充，逐篇核实是否真实存在。</p></div></div>
+    <div class="mi"><div class="n">04</div><div><div class="t">写成文档</div><p>结果存进工作区。读到新论文，就让它更新进去。</p></div></div>
+  </div>
+  <div style="height:30px"></div>
+  <div class="tipbox"><span class="ic">工具</span><div class="tx">AI agent 还能直接调用飞书、Notion 等笔记工具，把文献清单和思路整理进去，并随时更新。</div></div>
+</section>
+
+<!-- 7 想法评估 -->
+<section class="slide">
+  <div class="tag">02 · 读和想</div>
+  <h2>想法评估：值不值得做</h2>
+  <div class="qg">
+    <div class="qc"><div class="qm">Q1</div><div><div class="t">有没有人做过？</div><p>让它广泛检索相近工作。是否撞车，要自己读全文确认。</p></div></div>
+    <div class="qc"><div class="qm">Q2</div><div><div class="t">解决了什么问题？</div><p>说清痛点和受益场景。一句话讲不清，说明还没想透。</p></div></div>
+    <div class="qc"><div class="qm">Q3</div><div><div class="t">还能怎么改进？</div><p>列出现有方法的假设和局限，看哪一环最值得改。改进思路能否迁移到别的领域，也一并想清楚。</p></div></div>
+    <div class="qc"><div class="qm">Q4</div><div><div class="t">需要什么证据？</div><p>想清楚要做哪些实验、和哪些基线比，才能说服审稿人。</p></div></div>
+  </div>
+  <div style="height:24px"></div>
+  <div class="quote" style="font-size:28px">反过来问：让它扮演审稿人，专门挑刺</div>
+</section>
+
+<!-- 8 读代码 -->
+<section class="slide">
+  <div class="tag">03 · 做实验</div>
+  <h2>如何快速读懂代码</h2>
+  <div class="stepper">
+    <div class="st"><div class="dot">1</div><div class="lb">建立全局地图</div><div class="sb">目录、入口、配置、依赖</div></div>
+    <div class="st hl"><div class="dot">2</div><div class="lb">跟一条主线</div><div class="sb">一个样本从输入走到输出</div></div>
+    <div class="st"><div class="dot">3</div><div class="lb">按需深挖</div><div class="sb">只看和当前问题有关的模块</div></div>
+  </div>
+  <div style="height:34px"></div>
+  <div class="cols c2" style="gap:32px">
+    <div>
+      <div class="eyebrow">读代码时可以这样问</div>
+      <div class="qs" style="margin-top:8px">
+        <div><span>1</span>这个参数在哪里生效？</div>
+        <div><span>2</span>这个函数是做什么的，被谁调用？</div>
+        <div><span>3</span>改这里会影响哪些地方？</div>
+      </div>
+    </div>
+    <div>
+      <div class="eyebrow">技巧</div>
+      <div class="tipbox" style="margin-top:8px"><span class="ic">画图</span><div class="tx">让它画出模块调用关系或数据流图，比逐行讲解更快看懂。</div></div>
+      <div style="height:12px"></div>
+      <div class="tipbox"><span class="ic">验证</span><div class="tx">跑一个最小例子，打印中间结果，确认理解没错。</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 9 写代码 -->
+<section class="slide">
+  <div class="tag">03 · 做实验</div>
+  <h2>写代码与版本管理</h2>
+  <div class="cols c2" style="gap:44px; align-items:center">
+    <div class="vstep">
+      <div class="it"><div class="d">1</div><div><div class="t">先出计划</div><div class="s">说明改哪些文件、怎么改，确认后再动手</div></div></div>
+      <div class="it"><div class="d">2</div><div><div class="t">小步修改</div><div class="s">一次只做一件事</div></div></div>
+      <div class="it"><div class="d">3</div><div><div class="t">验证</div><div class="s">跑测试或最小实验</div></div></div>
+      <div class="it"><div class="d">4</div><div><div class="t">审查改动</div><div class="s">看 diff，不只看能不能跑通</div></div></div>
+      <div class="it hl"><div class="d">5</div><div><div class="t">提交</div><div class="s">写清改了什么、为什么改</div></div></div>
+    </div>
+    <div>
+      <div class="win">
+        <div class="win-bar"><i></i><i></i><i></i><span>git diff train.py</span></div>
+        <div class="diffpre">
+<span class="dh">diff --git a/train.py b/train.py</span>
+<span class="dm">--- a/train.py</span>
+<span class="dm">+++ b/train.py</span>
+<span class="dhunk">@@ -42,7 +42,7 @@ def build_optimizer(model):</span>
+<span class="dctx">     params = model.parameters()</span>
+<span class="ddel">-    lr = 3e-4</span>
+<span class="dadd">+    lr = 1e-4</span>
+<span class="dctx">     optimizer = AdamW(params, lr=lr)</span>
+        </div>
+      </div>
+      <p class="note" style="margin-top:10px">提交前看 diff，确认只改了想改的地方。</p>
+      <div style="height:16px"></div>
+      <div class="pit"><span class="ic">!</span><div class="tx"><em>坑</em>一次让它改一大片，出了问题很难定位。</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 10 分析实验结果 -->
+<section class="slide">
+  <div class="tag">03 · 做实验</div>
+  <h2>分析实验结果</h2>
+  <div class="stepper">
+    <div class="st bad"><div class="dot">1</div><div class="lb">结果不理想</div></div>
+    <div class="st"><div class="dot">2</div><div class="lb">排查实现</div><div class="sb">日志、报错、失败样本</div></div>
+    <div class="st"><div class="dot">3</div><div class="lb">拆分分析</div><div class="sb">按类别、难度看差在哪</div></div>
+    <div class="st"><div class="dot">4</div><div class="lb">假设与消融</div><div class="sb">一次验证一个假设</div></div>
+    <div class="st hl"><div class="dot">5</div><div class="lb">改进方法</div></div>
+  </div>
+  <div style="height:14px"></div>
+  <div class="cols c2 stretch" style="gap:28px">
+    <div class="panel" style="padding:14px 24px">
+      <div class="eyebrow">AI 擅长</div>
+      <ul class="dots">
+        <li>翻日志，统计失败样本</li>
+        <li>做误差拆分，画对比图</li>
+        <li>列出可能的原因</li>
+      </ul>
+      <div class="charts">
+        <div class="chart">
+          <div class="ctitle">各类任务的成功率</div>
+          <div class="cnote">数据为示意</div>
+          <svg viewBox="0 0 260 150" width="200" height="115">
+            <line x1="6" y1="120" x2="254" y2="120" stroke="#cfc9bb" stroke-width="1"/>
+            <rect x="10" y="33" width="36" height="87" rx="4" fill="#2f5d50"/>
+            <rect x="60" y="53" width="36" height="67" rx="4" fill="#4f8a78"/>
+            <rect x="110" y="71" width="36" height="49" rx="4" fill="#4f8a78"/>
+            <rect x="160" y="91" width="36" height="29" rx="4" fill="#4f8a78"/>
+            <rect x="210" y="103" width="36" height="17" rx="4" fill="#a4462f"/>
+            <g font-family="Menlo, monospace" font-size="13" fill="#3d4248" text-anchor="middle">
+              <text x="28" y="29">62</text><text x="78" y="49">48</text><text x="128" y="67">35</text><text x="178" y="87">21</text><text x="228" y="99">12</text>
+              <text x="28" y="140">A</text><text x="78" y="140">B</text><text x="128" y="140">C</text><text x="178" y="140">D</text><text x="228" y="140">E</text>
+            </g>
+          </svg>
+        </div>
+        <div class="chart">
+          <div class="ctitle">失败原因占比</div>
+          <div class="cnote">数据为示意</div>
+          <div class="pierow">
+            <svg viewBox="0 0 120 120" width="72" height="72">
+              <path d="M60,60 L60,10 A50,50 0 0 1 89.39,100.45 Z" fill="#2f5d50"/>
+              <path d="M60,60 L89.39,100.45 A50,50 0 0 1 19.55,89.39 Z" fill="#4f8a78"/>
+              <path d="M60,60 L19.55,89.39 A50,50 0 0 1 19.55,30.61 Z" fill="#9cc3b2"/>
+              <path d="M60,60 L19.55,30.61 A50,50 0 0 1 60,10 Z" fill="#a4462f"/>
+            </svg>
+            <ul class="pielegend">
+              <li><i style="background:#2f5d50"></i>接口限流 40%</li>
+              <li><i style="background:#4f8a78"></i>输出被截断 25%</li>
+              <li><i style="background:#9cc3b2"></i>格式错误 20%</li>
+              <li><i style="background:#a4462f"></i>其他 15%</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="panel soft" style="padding:20px 28px">
+      <div class="eyebrow">人来决定</div>
+      <ul class="dots">
+        <li>哪个假设值得验证</li>
+        <li>结论是否可信</li>
+        <li>框架往哪个方向改</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 11 论文框架 -->
+<section class="slide">
+  <div class="tag">04 · 写论文</div>
+  <h2>梳理论文框架</h2>
+  <div class="stepper">
+    <div class="st"><div class="dot">1</div><div class="lb">问题</div><div class="sb">要解决什么</div></div>
+    <div class="st"><div class="dot">2</div><div class="lb">挑战</div><div class="sb">为什么难</div></div>
+    <div class="st"><div class="dot">3</div><div class="lb">方法</div><div class="sb">怎么解决</div></div>
+    <div class="st hl"><div class="dot">4</div><div class="lb">证据</div><div class="sb">实验怎么证明</div></div>
+  </div>
+  <div style="height:34px"></div>
+  <div class="cols c2 stretch" style="gap:28px">
+    <div class="panel soft">
+      <div class="eyebrow">自己定</div>
+      <ul class="dots">
+        <li>贡献点是什么</li>
+        <li>故事线怎么讲</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <div class="eyebrow">让 AI 帮忙</div>
+      <ul class="dots">
+        <li>按贡献点，列出每节要回答的问题</li>
+        <li>检查每个论点有没有实验支撑</li>
+        <li>参考同领域好论文的结构</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 12 方法图 -->
+<section class="slide">
+  <div class="tag">04 · 写论文</div>
+  <h2>方法图绘制</h2>
+  <div class="stepper">
+    <div class="st"><div class="dot">1</div><div class="lb">讲清方法模块</div><span class="who h">人</span></div>
+    <div class="st hl"><div class="dot">2</div><div class="lb">写文生图 Prompt</div><span class="who a">Codex</span></div>
+    <div class="st"><div class="dot">3</div><div class="lb">出图</div><span class="who a">文生图模型</span></div>
+    <div class="st bad"><div class="dot">4</div><div class="lb">指出问题</div><span class="who h">人</span></div>
+  </div>
+  <div class="loop"><div class="ln"></div><div class="lt">改 Prompt，循环几轮</div></div>
+  <div style="height:14px"></div>
+  <div class="cols c2 stretch" style="gap:28px">
+    <div style="display:flex; flex-direction:column; justify-content:center">
+      <div class="lead" style="margin-bottom:14px">Codex 更擅长画流程图。<br>矢量图不如文生图灵活，内容也不够丰富。</div>
+      <div class="pit"><span class="ic">!</span><div class="tx"><em>坑</em>生成图里的文字常出错，最后要在绘图软件里修。</div></div>
+    </div>
+    <div class="panel">
+      <div class="eyebrow">可以用的工具</div>
+      <div class="toolist" style="margin-top:4px">
+        <div class="tl"><b>Codex</b>写流程图的代码，直接生成矢量图</div>
+        <div class="tl"><b>EditBanana</b>把图片转成可编辑的 PPT 和矢量文件</div>
+        <div class="tl"><b>Image2PPT</b>把截图或图片转成可编辑的 PPT</div>
+        <div class="tl"><b>draw.io</b>自己手动画，免费，可导出矢量图</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 13 正文写作 -->
+<section class="slide">
+  <div class="tag">04 · 写论文</div>
+  <h2>正文写作</h2>
+  <div class="cols c2 stretch" style="gap:32px">
+    <div class="panel warm">
+      <div class="eyebrow">模型写作的两个问题</div>
+      <div class="nlist" style="margin-top:6px">
+        <div class="ni"><div class="n">1</div><div><div class="t">思路乱</div><p>段落之间缺少逻辑连接，重点不突出。</p></div></div>
+        <div class="ni"><div class="n">2</div><div><div class="t">防御性写作</div><p>GPT 系列尤其明显，满篇"可能""在一定程度上"。</p></div></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="eyebrow">推荐流程</div>
+      <div class="vstep" style="margin-top:6px">
+        <div class="it"><div class="d">1</div><div><div class="t">自己列段落大纲</div><div class="s">每段用一句话写清论点</div></div></div>
+        <div class="it"><div class="d">2</div><div><div class="t">让它写初稿</div></div></div>
+        <div class="it"><div class="d">3</div><div><div class="t">自己改逻辑和取舍</div></div></div>
+        <div class="it hl"><div class="d">4</div><div><div class="t">再让它润色语言</div></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 14 结果展示与校对 -->
+<section class="slide">
+  <div class="tag">04 · 写论文</div>
+  <h2>结果展示与全文校对</h2>
+  <div class="cols c2" style="gap:48px; align-items:center">
+    <div>
+      <div class="eyebrow">结果展示</div>
+      <div class="h3">先定结论，再选图表</div>
+      <div style="height:8px"></div>
+      <ul class="dots">
+        <li>说清这组结果要证明什么</li>
+        <li>让它给出几种画法，比较优劣</li>
+        <li>突出要比较的那一项</li>
+        <li>统一配色、字体和坐标轴</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <div class="eyebrow">校对清单</div>
+      <div class="check" style="margin-top:4px">
+        <div class="ci"><div class="bx">✓</div><div><div class="t">参考文献</div><p>逐条核实是否真实存在，格式是否统一。可用 refchecker 批量检查。</p></div></div>
+        <div class="ci"><div class="bx">✓</div><div><div class="t">数据</div><p>正文里的数字和表格一一对上。</p></div></div>
+        <div class="ci"><div class="bx">✓</div><div><div class="t">术语</div><p>同一个概念，前后叫法一致。</p></div></div>
+        <div class="ci"><div class="bx">✓</div><div><div class="t">表达</div><p>语法、时态和用词。</p></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 15 边界与风险 -->
+<section class="slide">
+  <div class="tag">05 · 边界</div>
+  <h2>使用边界与风险</h2>
+  <div class="quad">
+    <div class="q r"><div class="g1">✕</div><div><div class="qt">不能直接信</div><p>可能编造的文献，只看摘要得出的结论，它说的"已验证"。</p></div></div>
+    <div class="q r"><div class="g1">⊘</div><div><div class="qt">不该交出去</div><p>未公开的数据和代码，账号和密钥。</p></div></div>
+    <div class="q"><div class="g1">§</div><div><div class="qt">要遵守</div><p>投稿前查清目标会议或期刊的 AI 使用政策，按要求声明。</p></div></div>
+    <div class="q g"><div class="g1">✓</div><div><div class="qt">留给自己</div><p>选题判断、核心思路、最后拍板。</p></div></div>
+  </div>
+</section>
+
+<!-- 16 Q&A -->
+<section class="slide cover">
+  <div class="bar"></div>
+  <h1>谢谢！</h1>
+  <div class="sub">欢迎提问</div>
+</section>
+
+<div id="progress"></div>
+</div>
+</div>
+<div id="hint">← → 翻页 · F 全屏 · Home/End 首尾</div>
+
+<script>
+(function () {
+  const deck = document.getElementById('deck');
+  const slides = Array.from(deck.querySelectorAll('.slide'));
+  const progress = document.getElementById('progress');
+  const total = slides.length;
+  let cur = 0;
+
+  // 内容页：把章节标签和标题包成页眉（右侧放章节插图），其余内容包进正文区
+  const icons = { '1': 'prep', '2': 'read', '3': 'exp', '4': 'write', '5': 'bound' };
+  const pad = (n) => String(n).padStart(2, '0');
+  slides.forEach((s, i) => {
+    if (s.classList.contains('cover')) return;
+    const tag = s.querySelector(':scope > .tag');
+    const h2 = s.querySelector(':scope > h2');
+    if (tag && h2) {
+      const head = document.createElement('header');
+      head.className = 'head';
+      const left = document.createElement('div');
+      left.append(tag, h2);
+      head.appendChild(left);
+      const m = tag.textContent.trim().match(/^0?(\d)/);
+      const key = m && icons[m[1]];
+      if (key) {
+        const img = document.createElement('img');
+        img.className = 'icon'; img.src = 'assets/' + key + '.jpg'; img.alt = '';
+        head.appendChild(img);
+      }
+      const main = document.createElement('div');
+      main.className = 'main';
+      while (s.firstChild) main.appendChild(s.firstChild);
+      s.append(head, main);
+    }
+    const f = document.createElement('div');
+    f.className = 'foot';
+    f.innerHTML = pad(i + 1) + ' <span class="of">/ ' + pad(total) + '</span>';
+    s.appendChild(f);
+  });
+
+  function fit() {
+    const s = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+    deck.style.transform = 'scale(' + s + ')';
+  }
+
+  function show(n) {
+    cur = Math.max(0, Math.min(total - 1, n));
+    slides.forEach((s, i) => s.classList.toggle('active', i === cur));
+    progress.style.width = ((cur + 1) / total * 100) + '%';
+    history.replaceState(null, '', '#' + (cur + 1));
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    switch (e.key) {
+      case 'ArrowRight': case 'ArrowDown': case 'PageDown': case ' ': case 'Enter':
+        e.preventDefault(); show(cur + 1); break;
+      case 'ArrowLeft': case 'ArrowUp': case 'PageUp': case 'Backspace':
+        e.preventDefault(); show(cur - 1); break;
+      case 'Home': e.preventDefault(); show(0); break;
+      case 'End': e.preventDefault(); show(total - 1); break;
+      case 'f': case 'F':
+        if (document.fullscreenElement) document.exitFullscreen();
+        else document.documentElement.requestFullscreen();
+        break;
+    }
+  });
+
+  // 点击左三分之一后退，其余前进
+  document.getElementById('stage').addEventListener('click', (e) => {
+    if (e.clientX < window.innerWidth / 3) show(cur - 1); else show(cur + 1);
+  });
+
+  window.addEventListener('resize', fit);
+  const start = parseInt(location.hash.slice(1), 10);
+  fit();
+  setTimeout(() => document.getElementById('hint').classList.add('gone'), 4000);
+  show(Number.isFinite(start) ? start - 1 : 0);
+})();
+</script>
+</body>
+</html>
